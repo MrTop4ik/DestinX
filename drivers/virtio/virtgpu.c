@@ -8,6 +8,7 @@ uint64_t cmd_count = 0;
 
 void virtio_gpu_push_command(void *cmd, uint32_t cmd_len, uint32_t resp_len){
     virtio_gpu_cmd_node_t *node = (virtio_gpu_cmd_node_t *)kmalloc(sizeof(virtio_gpu_cmd_node_t));
+    memset(node, 0, sizeof(virtio_gpu_cmd_node_t));
     
     memcpy(node->cmd_data, cmd, cmd_len);
     node->cmd_len = cmd_len;
@@ -45,12 +46,16 @@ void virtio_gpu_flush_commands(virtqueue_t *vq){
     fence_count += load_cmd_count; hdr->fence_id = fence_count;
     mfence();
 
+    serial_print("[VIRTIO] Commands loaded: %d\n", load_cmd_count);
+
     uint64_t saved_rflags = read_rflags();
     write_rflags(saved_rflags & ~0x200);
     virtio_gpu.virtgpu_blocked_thread = current_thread;
     virtio_gpu.virtgpu_blocked_thread->state = BLOCKED;
     vq->avail->idx += load_cmd_count;
+    vq->avail->ring[vq->queue_size] = vq->avail->idx - 1;
     mfence();
+
     *virtio_gpu.regions.notify_cfg = 0;
     mfence();
     yield(1);
@@ -58,6 +63,9 @@ void virtio_gpu_flush_commands(virtqueue_t *vq){
     cur_node = cmd_list_head;
 
     for (int i = 0; i < load_cmd_count; i++){
+        struct virtio_gpu_ctrl_resp *resp = (struct virtio_gpu_ctrl_resp *)cur_node->resp_data;
+        serial_print("[VIRTIO RESP] Cmd %d -> Status: %d\n", i, (int)resp->hdr.type);
+
         virtio_gpu_cmd_node_t *next_node = cur_node->next;
         kfree(cur_node);
         cur_node = next_node;
@@ -66,8 +74,6 @@ void virtio_gpu_flush_commands(virtqueue_t *vq){
     cmd_list_head = cur_node;
     if (!cmd_list_head) cmd_list_tail = NULL;
     cmd_count -= load_cmd_count;
-
-    serial_print("[VIRTIO] Commands loaded: %d", load_cmd_count);
 }
 
 void virtio_gpu_create_canvas(uint32_t resource_id, uint32_t width, uint32_t height){
@@ -85,6 +91,56 @@ void virtio_gpu_create_canvas(uint32_t resource_id, uint32_t width, uint32_t hei
     
     virtio_gpu_push_command(&cmd, sizeof(cmd), 24);
 }
+
+void virtio_gpu_attach_backing(uint32_t resource_id, uint64_t phys_addr, uint32_t size_bytes) {
+    struct virtio_gpu_resource_attach_backing cmd = {0};
+    cmd.hdr.type = VIRTIO_GPU_CMD_RESOURCE_ATTACH_BACKING;
+    cmd.resource_id = resource_id;
+    cmd.nr_entries = 1;
+    cmd.entry.addr = phys_addr;
+    cmd.entry.length = size_bytes;
+
+    virtio_gpu_push_command(&cmd, sizeof(cmd), sizeof(struct virtio_gpu_ctrl_hdr));
+}
+
+void virtio_gpu_set_scanout(uint32_t resource_id, uint32_t width, uint32_t height) {
+    struct virtio_gpu_set_scanout cmd = {0};
+    cmd.hdr.type = VIRTIO_GPU_CMD_SET_SCANOUT;
+    cmd.r.x = 0;
+    cmd.r.y = 0;
+    cmd.r.width = width;
+    cmd.r.height = height;
+    cmd.scanout_id = 0;
+    cmd.resource_id = resource_id;
+
+    virtio_gpu_push_command(&cmd, sizeof(cmd), sizeof(struct virtio_gpu_ctrl_hdr));
+}
+
+void virtio_gpu_transfer_to_host(uint32_t resource_id, uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
+    struct virtio_gpu_transfer_to_host_2d cmd = {0};
+    cmd.hdr.type = VIRTIO_GPU_CMD_TRANSFER_TO_HOST_2D;
+    cmd.r.x = x;
+    cmd.r.y = y;
+    cmd.r.width = width;
+    cmd.r.height = height;
+    cmd.offset = 0;
+    cmd.resource_id = resource_id;
+
+    virtio_gpu_push_command(&cmd, sizeof(cmd), sizeof(struct virtio_gpu_ctrl_hdr));
+}
+
+void virtio_gpu_flush_screen(uint32_t resource_id, uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
+    struct virtio_gpu_resource_flush cmd = {0};
+    cmd.hdr.type = VIRTIO_GPU_CMD_RESOURCE_FLUSH;
+    cmd.r.x = x;
+    cmd.r.y = y;
+    cmd.r.width = width;
+    cmd.r.height = height;
+    cmd.resource_id = resource_id;
+
+    virtio_gpu_push_command(&cmd, sizeof(cmd), sizeof(struct virtio_gpu_ctrl_hdr));
+}
+
 
 void add_cmd_to_list(virtio_gpu_cmd_node_t *node){
     if (!cmd_list_head){

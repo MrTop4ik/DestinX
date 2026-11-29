@@ -10,8 +10,9 @@
 #define VIRTIO_VENDOR_ID 0x1AF4
 #define VIRTIO_GPU_DEVID 0x1050
 
-#define VIRTIO_GPU_F_VIRGL (1ULL << 0)
-#define VIRTIO_F_VERSION_1 (1ULL << 32)
+#define VIRTIO_GPU_F_VIRGL      (1ULL << 0)
+#define VIRTIO_RING_F_EVENT_IDX (1ULL << 29)
+#define VIRTIO_F_VERSION_1      (1ULL << 32)
 
 #define COMMON_CFG_TYPE 1
 #define NOTIFY_CFG_TYPE 2

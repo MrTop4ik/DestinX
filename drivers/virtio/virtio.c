@@ -125,13 +125,21 @@ void init_virtio_gpu_features(void){
 
     uint64_t driver_features = 0;
 
-    if (device_features & VIRTIO_F_VERSION_1)  driver_features |= VIRTIO_F_VERSION_1;
+    if (device_features & VIRTIO_F_VERSION_1) driver_features |= VIRTIO_F_VERSION_1;
     else {
         virtio_gpu.regions.common_cfg->device_status |= VIRTIO_STATUS_FAILED;
         mfence();
         serial_print("[VIRTIO] Modern 1.x Not Supported\n");
         return;
     }
+    
+    if (device_features & VIRTIO_RING_F_EVENT_IDX) driver_features |= VIRTIO_RING_F_EVENT_IDX;
+    else {
+        virtio_gpu.regions.common_cfg->device_status |= VIRTIO_STATUS_FAILED;
+        mfence();
+        serial_print("[VIRTIO] Event Idx Not Supported\n");
+        return;
+    } 
 
     virtio_gpu.regions.common_cfg->driver_feature_select = 0;
     mfence();
@@ -143,7 +151,7 @@ void init_virtio_gpu_features(void){
     virtio_gpu.regions.common_cfg->driver_feature = (uint64_t)(driver_features >> 32);
     mfence();
 
-    virtio_gpu.regions.common_cfg->device_status = VIRTIO_STATUS_FEATURES_OK;
+    virtio_gpu.regions.common_cfg->device_status |= VIRTIO_STATUS_FEATURES_OK;
     mfence();
 
     pit_wait_ms(6);

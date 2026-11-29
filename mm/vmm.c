@@ -185,8 +185,8 @@ uint64_t vmm_get_paddr(uint64_t pml4_phys, uint64_t vaddr){
     int level;
     void *entry = vmm_get_entry(pml4_phys, vaddr, &level);
     uint64_t paddr;
-    if (!level) paddr =(*(uint64_t*)entry & PAGE_MASK_4KB) + (vaddr & ~PAGE_MASK_4KB);
-    if (level == 1) paddr =(*(uint64_t*)entry & PAGE_MASK_2MB) + (vaddr & ~PAGE_MASK_2MB);
+    if (!level) paddr =(*(uint64_t*)entry & PAGE_MASK_4KB) + (vaddr & PAGE_SIZE_4KB - 1);
+    else if (level == 1) paddr =(*(uint64_t*)entry & PAGE_MASK_2MB) + (vaddr & PAGE_SIZE_2MB - 1);
     return paddr;
 }
 

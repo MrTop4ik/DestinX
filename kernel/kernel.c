@@ -65,7 +65,25 @@ void kernel_main(uint64_t magic, unsigned int physBootInfo){
 
     create_user_process("/usr/bin/test.elf");
 
-    virtio_gpu_create_canvas(1, 1024, 768);
+    uint64_t pages = pmm_alloc_pages(1000);
+
+    uint32_t *virt_pages = (uint32_t *)(pages + DIRECT_OFFSET);
+
+    for (int i = 0; i < 1280 * 800; i++) virt_pages[i] = 0x000055FF;
+
+    virtio_gpu_create_canvas(1, 1280, 800);
+    virtio_gpu_attach_backing(1, pages, 1280 * 800 * 4);
+
+    mfence();
+
+    virtio_gpu_flush_commands(virtio_gpu.vq0);
+
+    virtio_gpu_set_scanout(1, 1280, 800);
+    virtio_gpu_transfer_to_host(1, 0, 0, 1280, 800);
+    virtio_gpu_flush_screen(1, 0, 0, 1280, 800);
+
+    mfence();
+
     virtio_gpu_flush_commands(virtio_gpu.vq0);
 
     for (;;);

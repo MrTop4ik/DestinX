@@ -4,8 +4,10 @@
 *.bin
 *.img
 *.elf
+*.txt
 .clangd
 compile_commands.json
 .cache/
 .vscode/
 build/
+logs/
