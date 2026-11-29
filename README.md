@@ -4,78 +4,6 @@ A hobby operating system kernel written from scratch in **C** and **x86 Assembly
 
 ---
 
-## Tech Stack
-* **Language:** C (Freestanding, no standard library), x86 Assembly (NASM)
-* **Architecture:** x86_64 (x86 64-bit)
-* **Build System:** Makefile, Linker scripts
-* **Emulation:** QEMU
-* **Bootloader:** GRUB (Multiboot2)
-* **Development Environment:** ArchLinux
-
-## Current Features
-
-### Core & Memory Management
-- [x] **GDT** & **IDT**: Fully configured and loaded.
-- [x] **Paging**: 64-bit paging enabled with a Higher Half Kernel architecture.
-- [x] **Memory Allocators**:
-  - Physical Memory Manager (**PMM**)
-  - Virtual Memory Manager (**VMM**)
-  - **Buddy Allocator** & **Slab Allocator**
-  - Kernel Dynamic Memory allocation with `KMAlloc` / `Vmalloc`
-
-### Drivers & Subsystems
-- [x] **Graphics**: Linear Framebuffer (**LFB**) output.
-- [x] **I/O**: QEMU Serial logging interface.
-- [x] **Timers**: Programmable Interval Timer (**PIT**) & **LAPIC Timer**.
-- [x] **PCI**: **Reading** and **writting** dword, enabling **MSI**.
-- [x] **AHCI**: **Reading** and **writting** data to disk.
-- [x] **RTC**: Reading global time with **RTC**.
-- [X] **PS/2 Keyboard**: Output the pressed **key** to qemu serial. 
-
-### Scheduling & Sync
-- [x] **Multithreading**: Round Robin scheduler implemented.
-- [x] **Synchronization**: `Spinlock` and `Mutex` are implemented.
-
-### Syscalls
-- [x] **SYS READ**: Reading from `file` by fd, buffer pointer, and length passed in rdi, rsi, and rdx, respectively. 
-- [x] **SYS WRITE**: Write to `file` by fd, buffer pointer, and length passed in rdi, rsi, and rdx, respectively.
-- [x] **SYS OPEN**: Create `struct FILE` in `fd table` for file with path passed in rdi and return `fd`.
-- [x] **SYS CLOSE**: Remove `struct FILE` in `fd table` by fd passed in rdi and return `status` (0 for success).
-- [x] **SYS LSEEK**: Move files `position` by fd, offset and whence passed in rdi, rsi, and rdx, respectively.
-- [x] **SYS MMAP**: Allocate `memory` with `certain` flags.
-- [x] **SYS MUNMAP**: Free `memory` allocated with `SYS MMAP` by addr from rdi.
-- [x] **SYS BRK**: Moves current user process's `heap end` to addr passed in rdi.
-- [x] **SYS EXIT**: Kills current `thread`.
-- [x] **SYS FSYNC**: Flush buffered data of certain file from cache to storage device by fd passed in rdi.
-- [x] **SYS SYNC**: Flush all buffered data from cache to storage device.
-- [x] **SYS TIME**: Returns how many `seconds passed` since `UNIX` epoch.
-- [x] **SYS EXIT GROUP**: Kills `every` process's thread.
-
-### Usersapace
-- [x] **Switching to ring 3**: User threads can execute code.
-- [x] **Page Guard**: Expand stack when needed and close on stack limit.
-- [x] **Processes**: Isolation of tasks from one another.
-- [x] **ELF parser**: Parse ELF files and load them.
-- [x] **Heap**: Allocate memory with `SYS BRK`.
-
-### File System
-- [x] **VFS**: Provide single, `uniform` interface for programs to use files.
-- [x] **DFS**:
-  - **Mounting** root directory.
-  - **Reading** files data.
-  - **Writting** to files.
-  - **Page Cache** create page cache array to **optimize** `reading` and `writting` to files.
----
-
-## Roadmap & In Progress
-- [ ] **MSI-X**: support MSI-X interrupts.
-- [ ] **VirtIO-GPU Driver**: driver for virtio gpu to use gpu render.
-- [ ] **Sleep**: blocking thread for certain time.
-- [ ] **Writeback Thread**: thread that writebacks dirty pages from cache to disk.
-- [ ] **LibC**: libc support for user programs.
-
----
-
 ## Getting Started
 
 | **Category** | **Tool** | **Notes** |
@@ -102,6 +30,77 @@ cmake .. -DCMAKE_TOOLCHAIN_FILE=../cmake/toolchain/x86_64-elf.cmake
 # Run in QEMU
 make run
 ```
+
+## Tech Stack
+* **Language:** C (Freestanding, no standard library), x86 Assembly (NASM)
+* **Architecture:** x86_64 (x86 64-bit)
+* **Build System:** CMake, Linker scripts
+* **Emulation:** QEMU
+* **Bootloader:** GRUB (Multiboot2)
+* **Development Environment:** ArchLinux
+
+## Current Features
+
+### Core & Memory Management
+- [x] **GDT** & **IDT**: Fully configured and loaded.
+- [x] **Paging**: 64-bit paging enabled with a Higher Half Kernel architecture.
+- [x] **Memory Allocators**:
+  - Physical Memory Manager (**PMM**)
+  - Virtual Memory Manager (**VMM**)
+  - **Buddy Allocator** & **Slab Allocator**
+  - Kernel Dynamic Memory allocation with `KMAlloc` / `Vmalloc`
+
+### Drivers & Subsystems
+- [x] **Graphics**: Linear Framebuffer (**LFB**) output / **Virtio GPU**.
+- [x] **I/O**: QEMU Serial logging interface.
+- [x] **Timers**: Programmable Interval Timer (**PIT**) & **LAPIC Timer**.
+- [x] **PCI**: **Reading** and **writting** dwords, enabling **MSI/MSI-X** Interrupts.
+- [x] **AHCI**: **Reading** and **writting** data to disk.
+- [x] **RTC**: Reading global time with **RTC**.
+- [X] **PS/2 Keyboard**: Output the pressed **key** to qemu serial. 
+
+### Scheduling & Sync
+- [x] **Multithreading**: Round Robin scheduler implemented.
+- [x] **Synchronization**: `Spinlock` and `Mutex` are implemented.
+
+### File System
+- [x] **VFS**: Provide single, `uniform` interface for programs to use files.
+- [x] **DFS**:
+  - **Mounting** root directory.
+  - **Reading** files data.
+  - **Writting** to files.
+  - **Page Cache** create page cache array to **optimize** `reading` and `writting` to files.
+
+### Usersapace
+- [x] **Switching to ring 3**: User threads can execute code.
+- [x] **Page Guard**: Expand stack when needed and close on stack limit.
+- [x] **Processes**: Isolation of tasks from one another.
+- [x] **ELF parser**: Parse ELF files and load them.
+- [x] **Heap**: Allocate memory with `SYS BRK`.
+
+### Syscalls
+- [x] **SYS READ**: Reading from `file` by fd, buffer pointer, and length passed in rdi, rsi, and rdx, respectively. 
+- [x] **SYS WRITE**: Write to `file` by fd, buffer pointer, and length passed in rdi, rsi, and rdx, respectively.
+- [x] **SYS OPEN**: Create `struct FILE` in `fd table` for file with path passed in rdi and return `fd`.
+- [x] **SYS CLOSE**: Remove `struct FILE` in `fd table` by fd passed in rdi and return `status` (0 for success).
+- [x] **SYS LSEEK**: Move files `position` by fd, offset and whence passed in rdi, rsi, and rdx, respectively.
+- [x] **SYS MMAP**: Allocate `memory` with `certain` flags.
+- [x] **SYS MUNMAP**: Free `memory` allocated with `SYS MMAP` by addr from rdi.
+- [x] **SYS BRK**: Moves current user process's `heap end` to addr passed in rdi.
+- [x] **SYS EXIT**: Kills current `thread`.
+- [x] **SYS FSYNC**: Flush buffered data of certain file from cache to storage device by fd passed in rdi.
+- [x] **SYS SYNC**: Flush all buffered data from cache to storage device.
+- [x] **SYS TIME**: Returns how many `seconds passed` since `UNIX` epoch.
+- [x] **SYS EXIT GROUP**: Kills `every` process's thread.
+
+---
+
+## Roadmap & In Progress
+- [ ] **Sleep**: blocking thread for certain time.
+- [ ] **Writeback Thread**: thread that writebacks dirty pages from cache to disk.
+- [ ] **LibC**: libc support for user programs.
+
+---
 
 ### Bug Tracker
 * **Arch Linux UEFI Crash**: Booting on `Arch Linux` via `UEFI` triggers an immediate `Page Fault` (#PF).

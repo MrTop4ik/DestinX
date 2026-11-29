@@ -63,9 +63,6 @@ void virtio_gpu_flush_commands(virtqueue_t *vq){
     cur_node = cmd_list_head;
 
     for (int i = 0; i < load_cmd_count; i++){
-        struct virtio_gpu_ctrl_resp *resp = (struct virtio_gpu_ctrl_resp *)cur_node->resp_data;
-        serial_print("[VIRTIO RESP] Cmd %d -> Status: %d\n", i, (int)resp->hdr.type);
-
         virtio_gpu_cmd_node_t *next_node = cur_node->next;
         kfree(cur_node);
         cur_node = next_node;
