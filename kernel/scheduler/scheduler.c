@@ -23,7 +23,7 @@ void init_scheduler(void){
     enqueue_thread(main_thread);
     current_thread = main_thread;
 
-    thread_t *kr_thread = create_thread(kring_flush, 4096);
+    thread_t *kr_thread = create_thread(screen_flush, 4096);
     thread_t *cln_thread = create_thread(cleanup_threads, 4096);
 
     main_thread->next_pthread = kr_thread;

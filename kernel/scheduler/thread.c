@@ -1,4 +1,5 @@
 #include <kernel/scheduler/thread.h>
+#include <drivers/virtio/virtgpu.h>
 
 void munmap_by_info(vm_area_t *i, uint64_t pml4);
 
@@ -257,9 +258,10 @@ void cleanup_threads(void){
     }
 }
 
-void kring_flush(void){
+void screen_flush(void){
     while (1){
         kring_flush_to_screen();
+        virtio_gpu_flush_commands(virtio_gpu.vq0);
         hlt();
     }
 }

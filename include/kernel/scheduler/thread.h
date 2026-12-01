@@ -46,4 +46,4 @@ void enqueue_thread(thread_t *t);
 void dequeue_thread(thread_t *t);
 void cleanup_dead_threads(void);
 void cleanup_threads(void);
-void kring_flush(void);
+void screen_flush(void);
