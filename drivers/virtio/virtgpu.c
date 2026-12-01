@@ -22,7 +22,7 @@ void virtio_gpu_flush_commands(virtqueue_t *vq){
     if (!cmd_count) return;
 
     virtio_gpu_cmd_node_t *cur_node = cmd_list_head;
-    uint16_t load_cmd_count = cmd_count > virtio_gpu.vq0->queue_size / 2 ? virtio_gpu.vq0->queue_size / 2 : cmd_count;
+    uint16_t load_cmd_count = cmd_count > virtio_gpu.controlq->queue_size / 2 ? virtio_gpu.controlq->queue_size / 2 : cmd_count;
     for (int i = 0; i < load_cmd_count; i++){
         uint16_t desc_req = i;
         uint16_t desc_resp = load_cmd_count + i;

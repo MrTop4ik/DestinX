@@ -94,8 +94,8 @@ void map_virtio_gpu_capablities(void){
     vmm_map_page(read_cr3(), virtio_gpu.regions.device_offset + virtio_gpu.regions.device_offset, DEVICE_CFG_VIRT, PAGE_SIZE_4KB, PTE_WRITABLE | PTE_WT | PTE_CD);
 
     virtio_gpu.regions.common_cfg = (volatile struct virtio_pci_common_cfg *)COMMON_CFG_VIRT;
+    virtio_gpu.regions.device_cfg = (volatile struct virtio_gpu_config *)DEVICE_CFG_VIRT;
     virtio_gpu.regions.notify_cfg = (volatile uint64_t *)NOTIFY_CFG_VIRT;
-    virtio_gpu.regions.device_cfg = (volatile uint64_t *)DEVICE_CFG_VIRT;
 }
 
 void init_virtio_gpu_handshake(void){
@@ -189,7 +189,7 @@ void configure_and_start_queue(void){
     pci_set_msix_vector(virtio_gpu.bus, virtio_gpu.dev, virtio_gpu.func, 0x32, 0, 0);
     pci_enable_msix(virtio_gpu.bus, virtio_gpu.dev, virtio_gpu.func);
 
-    virtio_gpu.regions.common_cfg->msix_config = 0;
+    virtio_gpu.regions.common_cfg->config_msix_vector = 0;
     mfence();
 
     virtio_gpu.regions.common_cfg->queue_select = 0;
@@ -200,12 +200,12 @@ void configure_and_start_queue(void){
 
     uint16_t hardware_queue_size = virtio_gpu.regions.common_cfg->queue_size;
 
-    virtio_gpu.vq0 = create_virtio_gpu_queue(hardware_queue_size);
+    virtio_gpu.controlq = create_virtio_gpu_queue(hardware_queue_size);
 
     virtio_gpu.regions.common_cfg->queue_size = hardware_queue_size;
-    virtio_gpu.regions.common_cfg->queue_desc  = (uint64_t)virtio_gpu.vq0->desc - DIRECT_OFFSET;
-    virtio_gpu.regions.common_cfg->queue_avail = (uint64_t)virtio_gpu.vq0->avail - DIRECT_OFFSET;
-    virtio_gpu.regions.common_cfg->queue_used  = (uint64_t)virtio_gpu.vq0->used - DIRECT_OFFSET;
+    virtio_gpu.regions.common_cfg->queue_desc  = (uint64_t)virtio_gpu.controlq->desc - DIRECT_OFFSET;
+    virtio_gpu.regions.common_cfg->queue_avail = (uint64_t)virtio_gpu.controlq->avail - DIRECT_OFFSET;
+    virtio_gpu.regions.common_cfg->queue_used  = (uint64_t)virtio_gpu.controlq->used - DIRECT_OFFSET;
     mfence();
 
     virtio_gpu.regions.common_cfg->queue_enable = 1;
@@ -214,10 +214,10 @@ void configure_and_start_queue(void){
     virtio_gpu.regions.common_cfg->device_status |= VIRTIO_STATUS_DRIVER_OK;
     mfence();
 
-    serial_print("[VIRTIO] Virtqueue 0 Successfully Activated with qsize %d\n", hardware_queue_size);
+    serial_print("[VIRTIO] Controlq Successfully Activated with qsize %d\n", hardware_queue_size);
 }
 
-void virtgpu_handler(struct InterruptRegisters *regs){
+void virtgpu_controlq_handler(struct InterruptRegisters *regs){
     virtio_gpu.virtgpu_blocked_thread->state = READY;
     enqueue_thread(virtio_gpu.virtgpu_blocked_thread);
 }

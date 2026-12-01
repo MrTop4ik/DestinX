@@ -21,4 +21,5 @@ set(X86_64_KERNEL_C_FLAGS
 set(X86_64_KERNEL_ASM_FLAGS 
     "-f elf64" 
     "-i ${CMAKE_SOURCE_DIR}/arch/x86_64/boot/"
+    "-i ${CMAKE_SOURCE_DIR}/arch/x86_64/utils/"
 )

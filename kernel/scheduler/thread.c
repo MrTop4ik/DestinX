@@ -261,7 +261,7 @@ void cleanup_threads(void){
 void screen_flush(void){
     while (1){
         kring_flush_to_screen();
-        virtio_gpu_flush_commands(virtio_gpu.vq0);
+        virtio_gpu_flush_commands(virtio_gpu.controlq);
         hlt();
     }
 }

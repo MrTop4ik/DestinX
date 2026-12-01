@@ -40,7 +40,7 @@ struct virtio_pci_common_cfg {
     uint32_t device_feature;
     uint32_t driver_feature_select;
     uint32_t driver_feature;
-    uint16_t msix_config;
+    uint16_t config_msix_vector;
     uint16_t num_queues;
     uint8_t  device_status;
     uint8_t  config_generation;
@@ -52,14 +52,14 @@ struct virtio_pci_common_cfg {
     uint64_t queue_desc;
     uint64_t queue_avail;
     uint64_t queue_used;
-}__attribute__((__packed__));
+}__attribute__((packed));
 
 struct virtio_gpu_config {
     uint32_t events_read;
     uint32_t events_clear;
     uint32_t num_scanouts;
     uint32_t reserved;
-}__attribute__((__packed__));
+}__attribute__((packed));
 
 struct vring_desc {
     uint64_t addr;  
@@ -107,8 +107,8 @@ typedef struct {
     uint64_t device_bar_addr;
 
     volatile struct virtio_pci_common_cfg *common_cfg;
+    volatile struct virtio_gpu_config *device_cfg;
     volatile uint64_t *notify_cfg;
-    volatile uint64_t *device_cfg;
 } vgpu_regions_t;
 
 typedef struct {
@@ -116,7 +116,7 @@ typedef struct {
     uint8_t dev;
     uint8_t func;
     vgpu_regions_t regions;
-    virtqueue_t *vq0;
+    virtqueue_t *controlq;
     thread_t *virtgpu_blocked_thread;
 } virtio_gpu_pci_dev_t;
 

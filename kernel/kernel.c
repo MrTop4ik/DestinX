@@ -86,7 +86,7 @@ void kernel_main(uint64_t magic, unsigned int physBootInfo){
 
     virtio_gpu_create_canvas(1, display.r.width, display.r.height, NULL);
     virtio_gpu_attach_backing(1, pages, display.r.width * display.r.height * 4, NULL);
-    virtio_gpu_set_scanout(1, 0, 0, 0, display.r.width, display.r.height, NULL);
+    virtio_gpu_set_scanout(1, display_scanout_id, 0, 0, display.r.width, display.r.height, NULL);
     virtio_gpu_transfer_to_host(1, 0, 0, display.r.width, display.r.height, NULL);
     virtio_gpu_flush_screen(1, 0, 0, display.r.width, display.r.height, NULL);
 
