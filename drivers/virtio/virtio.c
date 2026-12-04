@@ -1,6 +1,7 @@
 #include <drivers/virtio/virtio.h>
 
-extern void virtgpu_handler_stub(void);
+extern void virtgpu_controlq_stub(void);
+extern void virtgpu_config_stub(void);
 
 virtio_gpu_pci_dev_t virtio_gpu;
 
@@ -90,8 +91,8 @@ void parse_virtio_gpu_capabilities(void){
 
 void map_virtio_gpu_capablities(void){
     vmm_map_page(read_cr3(), virtio_gpu.regions.common_bar_addr + virtio_gpu.regions.common_offset, COMMON_CFG_VIRT, PAGE_SIZE_4KB, PTE_WRITABLE | PTE_WT | PTE_CD);
+    vmm_map_page(read_cr3(), virtio_gpu.regions.device_bar_addr + virtio_gpu.regions.device_offset, DEVICE_CFG_VIRT, PAGE_SIZE_4KB, PTE_WRITABLE | PTE_WT | PTE_CD);
     vmm_map_page(read_cr3(), virtio_gpu.regions.notify_bar_addr + virtio_gpu.regions.notify_offset, NOTIFY_CFG_VIRT, PAGE_SIZE_4KB, PTE_WRITABLE | PTE_WT | PTE_CD);
-    vmm_map_page(read_cr3(), virtio_gpu.regions.device_offset + virtio_gpu.regions.device_offset, DEVICE_CFG_VIRT, PAGE_SIZE_4KB, PTE_WRITABLE | PTE_WT | PTE_CD);
 
     virtio_gpu.regions.common_cfg = (volatile struct virtio_pci_common_cfg *)COMMON_CFG_VIRT;
     virtio_gpu.regions.device_cfg = (volatile struct virtio_gpu_config *)DEVICE_CFG_VIRT;
@@ -183,13 +184,15 @@ virtqueue_t *create_virtio_gpu_queue(uint16_t count){
 }
 
 void configure_and_start_queue(void){
-    setIDTGate(0x32, (uint64_t)virtgpu_handler_stub, 0x8E, 0);
+    setIDTGate(VIRTGPU_CTRLQ_IDT_VECTOR, (uint64_t)virtgpu_controlq_stub, 0x8E, 0);
+    setIDTGate(VIRTGPU_CFG_IDT_VECTOR, (uint64_t)virtgpu_config_stub, 0x8E, 0);
 
     pci_enable_bus_master(virtio_gpu.bus, virtio_gpu.dev, virtio_gpu.func);
-    pci_set_msix_vector(virtio_gpu.bus, virtio_gpu.dev, virtio_gpu.func, 0x32, 0, 0);
+    pci_set_msix_vector(virtio_gpu.bus, virtio_gpu.dev, virtio_gpu.func, VIRTGPU_CTRLQ_IDT_VECTOR, VIRTGPU_CTRLQ_MSI_VECTOR, 0);
+    pci_set_msix_vector(virtio_gpu.bus, virtio_gpu.dev, virtio_gpu.func, VIRTGPU_CFG_IDT_VECTOR, VIRTGPU_CFG_MSI_VECTOR, 0);
     pci_enable_msix(virtio_gpu.bus, virtio_gpu.dev, virtio_gpu.func);
 
-    virtio_gpu.regions.common_cfg->config_msix_vector = 0;
+    virtio_gpu.regions.common_cfg->config_msix_vector = VIRTGPU_CFG_MSI_VECTOR;
     mfence();
 
     virtio_gpu.regions.common_cfg->queue_select = 0;
@@ -220,4 +223,8 @@ void configure_and_start_queue(void){
 void virtgpu_controlq_handler(struct InterruptRegisters *regs){
     virtio_gpu.virtgpu_blocked_thread->state = READY;
     enqueue_thread(virtio_gpu.virtgpu_blocked_thread);
+}
+
+void virtgpu_config_handler(struct InterruptRegisters *regs){
+    
 }

@@ -18,10 +18,9 @@
 #define NOTIFY_CFG_TYPE 2
 #define DEVICE_CFG_TYPE 4
 
-#define COMMON_CFG_VIRT 0xFFFFFFFFFFFFC0000
-#define NOTIFY_CFG_VIRT 0xFFFFFFFFFFFFD0000
-#define DEVICE_CFG_VIRT 0xFFFFFFFFFFFFE0000
-
+#define COMMON_CFG_VIRT 0xFFFFFFFFFFFC0000
+#define NOTIFY_CFG_VIRT 0xFFFFFFFFFFFD0000
+#define DEVICE_CFG_VIRT 0xFFFFFFFFFFFE0000
 
 #define VIRTIO_STATUS_RESET          0x00
 #define VIRTIO_STATUS_ACKNOWLEDGE    0x01
@@ -33,7 +32,14 @@
 #define VIRTQ_DESC_F_NEXT   1
 #define VIRTQ_DESC_F_WRITE  2
 
-#define VIRTGPU_MSI_VECTOR 0x32
+#define VIRTGPU_CTRLQ_MSI_VECTOR 0x0
+#define VIRTGPU_CFG_MSI_VECTOR   0x1
+#define VIRTGPU_CTRLQ_IDT_VECTOR 0x32
+#define VIRTGPU_CFG_IDT_VECTOR   0x33
+
+#define VIRTIO_MSI_NO_VECTOR 0xFFFF
+
+#define VIRTIO_GPU_EVENT_DISPLAY (1 << 0)
 
 struct virtio_pci_common_cfg {
     uint32_t device_feature_select;
@@ -129,4 +135,5 @@ void init_virtio_gpu_handshake(void);
 void init_virtio_gpu_features(void);
 virtqueue_t *create_virtio_gpu_queue(uint16_t count);
 void configure_and_start_queue(void);
-void virtgpu_handler(struct InterruptRegisters *regs);
+void virtgpu_controlq_handler(struct InterruptRegisters *regs);
+void virtgpu_config_handler(struct InterruptRegisters *regs);
