@@ -226,5 +226,7 @@ void virtgpu_controlq_handler(struct InterruptRegisters *regs){
 }
 
 void virtgpu_config_handler(struct InterruptRegisters *regs){
-    
+    serial_print("[VIRTIO] Config Change\n");
+    uint32_t read = virtio_gpu.regions.device_cfg->events_clear;
+    virtio_gpu.regions.device_cfg->events_clear = read;
 }
