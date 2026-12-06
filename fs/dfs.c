@@ -152,7 +152,7 @@ uint64_t dfs_write(const char *fp, uint8_t *buffer, uint64_t offset, uint64_t si
 				pmm_free_page(paddr);
 				return 0;
 			}
-			add_page_to_cache(cur_inode->inode_num, (offset & PAGE_MASK_4KB) / PAGE_SIZE_4KB + i, paddr, DIRTY_FLAG);
+			add_page_to_cache(cur_inode->inode_num, (offset & PAGE_MASK_4KB) / PAGE_SIZE_4KB + i, paddr, 0);
 		}
 	}
 
@@ -211,8 +211,6 @@ inode_t *dfs_get_inode(const char *path){
 
 	pmm_free_page(phys_buf);
 	return cur_inode;
-
-	return NULL;
 }
 
 int dfs_file_read(struct FILE *file, const char *buf, size_t count){

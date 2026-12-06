@@ -15,6 +15,7 @@ uint64_t open(const char *fp, uint64_t flags){
     inode_t *inode = dfs_get_inode(fp);
     if (!inode) return -1;
 
+
     uint64_t fd = -1;
 
     uint64_t rflags = spin_lock_irqsave(&open_lock);
