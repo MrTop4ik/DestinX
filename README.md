@@ -18,11 +18,6 @@ A 64-bit hobby OS kernel built from scratch in C and x86 Assembly.
 * **File System:** VFS and DFS (root mounting, read/write, Page Cache).
 * **Userspace:** Ring 3 transition, Page Guard, Process isolation, ELF Parser, dynamic heap via `SYS_BRK`.
 
-## Roadmap & In Progress
-- [ ] **Sleep**: blocking thread for certain time.
-- [ ] **Writeback Thread**: thread that writebacks dirty pages from page cache to disk.
-- [ ] **LibC**: libc support for user programs.
-
 <details>
 <summary><b>Implemented Syscalls (13)</b></summary>
 <br>
@@ -43,6 +38,11 @@ A 64-bit hobby OS kernel built from scratch in C and x86 Assembly.
 | `SYS_TIME` | — | Return the number of seconds elapsed since the UNIX epoch. |
 | `SYS_EXIT_GROUP` | `exit code` | Terminate all threads belonging to the current process. |
 </details>
+
+## Roadmap & In Progress
+- [ ] **Sleep**: blocking thread for certain time.
+- [ ] **Writeback Thread**: thread that writebacks dirty pages from page cache to disk.
+- [ ] **LibC**: libc support for user programs.
 
 ---
 
