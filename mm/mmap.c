@@ -8,6 +8,8 @@ uint64_t mmap(uint64_t addr, size_t size, uint32_t prot, uint32_t flags, uint64_
     vm_area_t *i = (vm_area_t *)kmalloc(sizeof(vm_area_t));
     if (!i) return -ENOMEM;
 
+    memset(i, 0, sizeof(vm_area_t));
+
     i->size = (size + PAGE_SIZE_4KB - 1) & PAGE_MASK_4KB;
     i->prot = prot;
     i->flags = flags;

@@ -106,7 +106,7 @@ void syscall_handler(struct SyscallRegisters *regs){
             break;
 
         case SYS_EXIT_GROUP:
-            serial_print("[THREAD %d] SYS EXIT GROUP\n", current_thread->tid);
+            serial_print("[THREAD %d] SYS EXIT GROUP (Exit code: %d)\n", current_thread->tid, regs->rdi);
             process_t *p = current_thread->process;
             thread_t *t = p->threads;
             while (t){
