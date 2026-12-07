@@ -41,7 +41,7 @@ yield_handler:
     mov rdi, rsp
     call scheduler_handler
 
-    mov rdi, 1
+    mov rdi, 1000
     call lapic_timer_reload_oneshot
 
     mov rsp, rax
