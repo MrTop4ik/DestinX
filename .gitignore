@@ -5,9 +5,10 @@
 *.img
 *.elf
 *.txt
+*.sym
 .clangd
 compile_commands.json
 .cache/
 .vscode/
-build/
+build*/
 logs/

@@ -9,7 +9,6 @@ set(CMAKE_ASM_NASM_COMPILER nasm)
 
 set(X86_64_KERNEL_C_FLAGS 
     -ffreestanding 
-    -O2 
     -Wall 
     -Wextra 
     -mno-red-zone 
@@ -20,6 +19,8 @@ set(X86_64_KERNEL_C_FLAGS
 
 set(X86_64_KERNEL_ASM_FLAGS 
     "-f elf64" 
+    "-g"
+    "-F dwarf"
     "-i ${CMAKE_SOURCE_DIR}/arch/x86_64/boot/"
     "-i ${CMAKE_SOURCE_DIR}/arch/x86_64/utils/"
 )

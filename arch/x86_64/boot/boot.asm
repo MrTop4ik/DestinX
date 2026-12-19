@@ -80,7 +80,7 @@ _start:
 
     call check_cpuid
     call check_long_mode
-    call check_invariant_tsc
+    ; call check_invariant_tsc
 
     mov edi, pml4
     xor eax, eax

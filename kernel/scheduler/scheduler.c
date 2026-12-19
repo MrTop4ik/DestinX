@@ -80,9 +80,7 @@ uint64_t scheduler_handler(uint64_t old_rsp){
         if (next_thread->process){
             us_list_head = next_thread->process->ustacks_infos;
             mmap_list_head = next_thread->process->mmap_infos;
-            if (read_cr3() != next_thread->process->cr3) {
-                write_cr3(next_thread->process->cr3);
-            }
+            if (read_cr3() != next_thread->process->cr3) write_cr3(next_thread->process->cr3);
         } else {
             us_list_head = NULL;
             mmap_list_head = NULL;

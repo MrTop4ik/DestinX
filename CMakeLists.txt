@@ -3,6 +3,7 @@ project(DestinX LANGUAGES C ASM_NASM)
 
 file(GLOB_RECURSE KERNEL_SOURCES CONFIGURE_DEPENDS "*.c" "*.asm")
 list(FILTER KERNEL_SOURCES EXCLUDE REGEX "files/.*")
+list(FILTER KERNEL_SOURCES EXCLUDE REGEX "build.*/.*")
 
 add_executable(kernel.bin ${KERNEL_SOURCES})
 
@@ -11,7 +12,11 @@ target_include_directories(kernel.bin PRIVATE include)
 
 if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
     target_compile_options(kernel.bin PRIVATE 
-        $<$<COMPILE_LANGUAGE:C>:${X86_64_KERNEL_C_FLAGS}>
+        $<$<COMPILE_LANGUAGE:C>:
+            ${X86_64_KERNEL_C_FLAGS}
+            $<$<CONFIG:Debug>:-Og -g3>
+            $<$<NOT:$<CONFIG:Debug>>:-O2 -g>
+        >
         $<$<COMPILE_LANGUAGE:ASM_NASM>:${X86_64_KERNEL_ASM_FLAGS}>
     )
 endif()
@@ -19,14 +24,18 @@ endif()
 target_link_options(kernel.bin PRIVATE 
     "-T${CMAKE_CURRENT_SOURCE_DIR}/arch/x86_64/boot/linker.ld"
     "-ffreestanding"
-    "-O2"
+    "$<$<CONFIG:Debug>:-Og>"
+    "$<$<NOT:$<CONFIG:Debug>>:-O2>"
     "-nostdlib"
 )
+
 target_link_libraries(kernel.bin PRIVATE gcc)
 
 add_custom_command(
     TARGET kernel.bin
     POST_BUILD
+    COMMAND x86_64-elf-objcopy --only-keep-debug $<TARGET_FILE:kernel.bin> "${CMAKE_CURRENT_BINARY_DIR}/kernel.sym"
+    COMMAND x86_64-elf-strip --strip-debug $<TARGET_FILE:kernel.bin>
     COMMAND grub-file --is-x86-multiboot2 $<TARGET_FILE:kernel.bin>
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:kernel.bin> "${CMAKE_CURRENT_SOURCE_DIR}/isodir/boot/kernel.bin"
     COMMAND grub-mkrescue -o kernel.iso "${CMAKE_CURRENT_SOURCE_DIR}/isodir"
@@ -66,10 +75,8 @@ else()
     set(QEMU_ARCH_BINARY "qemu-system-${CMAKE_SYSTEM_PROCESSOR}")
 endif()
 
-set(QEMUFLAGS 
+set(QEMU_BASE_FLAGS 
     -m 4096 
-    -accel kvm 
-    -cpu host,migratable=no,+invtsc 
     -machine q35,acpi=on 
     -serial stdio 
     -display gtk,zoom-to-fit=off
@@ -79,6 +86,14 @@ set(QEMUFLAGS
 )
 
 add_custom_target(run
-    COMMAND ${QEMU_ARCH_BINARY} -cdrom kernel.iso ${QEMUFLAGS}
+    COMMAND ${QEMU_ARCH_BINARY} -cdrom kernel.iso ${QEMU_BASE_FLAGS} -accel kvm -cpu host,migratable=no,+invtsc
     DEPENDS kernel.bin dfs_disk
+    USES_TERMINAL
+)
+
+add_custom_target(debug
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_SOURCE_DIR}/logs
+    COMMAND ${QEMU_ARCH_BINARY} -cdrom kernel.iso ${QEMU_BASE_FLAGS} -cpu max,+invtsc -no-reboot -no-shutdown -d int,cpu_reset -D ${CMAKE_SOURCE_DIR}/logs/qemu.log -s -S
+    DEPENDS kernel.bin dfs_disk
+    USES_TERMINAL
 )

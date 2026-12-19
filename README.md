@@ -61,16 +61,18 @@ A 64-bit hobby OS kernel built from scratch in C and x86 Assembly.
 ```bash
 # Clone the repository
 git clone https://github.com/MrTop4ik/DestinX
-
-# Create build dir
 cd DestinX
+
+# Generate Release build and run it in QEMU
 mkdir build && cd build 
-
-# Generate build
-cmake .. -DCMAKE_TOOLCHAIN_FILE=../cmake/toolchain/x86_64-elf.cmake
-
-# Run in QEMU
+cmake .. -DCMAKE_TOOLCHAIN_FILE=../cmake/toolchain/x86_64-elf.cmake -DCMAKE_BUILD_TYPE=Release
 make run
+
+# Generate Debug build and run it in QEMU
+mkdir build-debug && cd build-debug
+cmake .. -DCMAKE_TOOLCHAIN_FILE=../cmake/toolchain/x86_64-elf.cmake -DCMAKE_BUILD_TYPE=Debug
+make debug
+
 ```
 
 ---
