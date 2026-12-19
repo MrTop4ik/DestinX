@@ -58,21 +58,30 @@ A 64-bit hobby OS kernel built from scratch in C and x86 Assembly.
 
 ### Build & Run
 
+Clone the repository:
 ```bash
-# Clone the repository
 git clone https://github.com/MrTop4ik/DestinX
 cd DestinX
+```
 
-# Generate Release build and run it in QEMU
-mkdir build && cd build 
-cmake .. -DCMAKE_TOOLCHAIN_FILE=../cmake/toolchain/x86_64-elf.cmake -DCMAKE_BUILD_TYPE=Release
-make run
+**Release (Default)**
+Configure, build, and launch the OS in QEMU:
+```bash
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/x86_64-elf.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target run
+```
 
-# Generate Debug build and run it in QEMU
-mkdir build-debug && cd build-debug
-cmake .. -DCMAKE_TOOLCHAIN_FILE=../cmake/toolchain/x86_64-elf.cmake -DCMAKE_BUILD_TYPE=Debug
-make debug
+### Debugging
 
+To build the kernel with debug symbols and start QEMU waiting for a debugger connection:
+```bash
+cmake -B build-debug -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/x86_64-elf.cmake -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-debug --target debug
+```
+
+In a separate terminal, attach **GDB** using the generated `kernel.sym` file inside the `build-debug` directory:
+```bash
+gdb build-debug/kernel.sym -ex "target remote :1234"
 ```
 
 ---

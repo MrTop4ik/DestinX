@@ -80,7 +80,7 @@ set(QEMU_BASE_FLAGS
     -machine q35,acpi=on 
     -serial stdio 
     -display gtk,zoom-to-fit=off
-    -drive id=disk,file=disk.img,format=raw,if=none 
+    -drive id=disk,file=disk.img,format=raw,if=none,snapshot=on
     -device ide-hd,drive=disk,bus=ide.0 
     -device virtio-gpu-pci,disable-legacy=on
 )
