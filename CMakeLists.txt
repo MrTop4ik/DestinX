@@ -77,7 +77,7 @@ endif()
 
 set(QEMU_BASE_FLAGS 
     -m 4096 
-    -machine q35,acpi=on 
+    -machine q35,acpi=on,smm=off
     -serial stdio 
     -display gtk,zoom-to-fit=off
     -drive id=disk,file=disk.img,format=raw,if=none,snapshot=on

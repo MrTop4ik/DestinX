@@ -1,14 +1,11 @@
+.*
 *.o
 *.iso
 *.log
 *.bin
 *.img
 *.elf
-*.txt
 *.sym
-.clangd
 compile_commands.json
-.cache/
-.vscode/
 build*/
 logs/
