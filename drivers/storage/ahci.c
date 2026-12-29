@@ -86,24 +86,37 @@ void probe_ahci_ports(void){
 }
 
 void ahci_stop_port(volatile hba_port_t *port){
-    port->cmd &= ~(1 << 0);
-    port->cmd &= ~(1 << 4);
+    port->cmd &= ~AHCI_PXCMD_ST;
+    port->cmd &= ~AHCI_PXCMD_FRE;
 
     for (;;){
-        if (port->cmd & (1 << 15)) continue;
-        if (port->cmd & (1 << 14)) continue;
+        if (port->cmd & AHCI_PXCMD_CR) continue;
+        if (port->cmd & AHCI_PXCMD_FR) continue;
         break;
     }
 }
 
 void ahci_start_port(volatile hba_port_t *port){
     for (;;){
-        if (port->tfd & ((1 << 7) | (1 << 3))) continue;
+        if (port->tfd & (AHCI_PXTFD_BSY | AHCI_PXTFD_DRQ)) continue;
         break;
     }
 
-    port->cmd |= (1 << 0);
-    port->cmd |= (1 << 4);
+    port->cmd |= AHCI_PXCMD_ST;
+    port->cmd |= AHCI_PXCMD_FRE;
+}
+
+
+void ahci_port_reset_engine(volatile hba_port_t *port){
+    port->cmd &= ~AHCI_PXCMD_ST;
+    while (port->cmd & AHCI_PXCMD_CR){
+        __asm__ volatile ("pause");
+    }
+
+    port->serr = port->serr;
+    port->is = port->is;
+
+    port->cmd |= AHCI_PXCMD_ST;
 }
 
 void ahci_init_port(volatile hba_port_t *port){
@@ -133,8 +146,6 @@ int ahci_read(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint64
     if (page_count > AHCI_MAX_PRDT) return -1;
 
     mutex_lock(&main_ahci.read_mutex);
-
-    port->is = 0xFFFFFFFF;
 
     uint64_t phys_cmd_list = ((uint64_t)port->clbu << 32) | port->clb;
     ahci_cmd_header_t *cmd_header_list = (ahci_cmd_header_t *)(phys_cmd_list  + DIRECT_OFFSET);
@@ -182,22 +193,44 @@ int ahci_read(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint64
     fis->countl = (uint8_t)(seccount & 0xFF);
     fis->counth = (uint8_t)((seccount >> 8) & 0xFF);
     
-    sfence();
-
-    uint64_t saved_rflags = read_rflags();
-    write_rflags(saved_rflags & ~0x200);
-    main_ahci.read_blcoked_thread = current_thread;
-    main_ahci.read_blcoked_thread->state = BLOCKED;
-    mfence();
-    port->ci = (1 << 0);
-    mfence();
-    yield(1);
-
     int status = 0;
 
-    if (main_ahci.read_port_is & (1 << 30)){
-        serial_print("[AHCI] DMA read error %d\n", main_ahci.read_port_is);
-        status = -1;
+    while (1){
+        head->prdbc = 0;
+        sfence();
+
+        uint64_t saved_rflags = read_rflags();
+        write_rflags(saved_rflags & ~0x200);
+
+        while (main_ahci.port_resseting){
+            write_rflags(saved_rflags);
+            yield(0);
+            saved_rflags = read_rflags();
+            write_rflags(saved_rflags & ~0x200);
+        }
+
+        main_ahci.read_port_is = 0;
+        main_ahci.read_blcoked_thread = current_thread;
+        main_ahci.read_blcoked_thread->state = BLOCKED;
+        mfence();
+        port->ci = (1 << 0);
+        mfence();
+        yield(1);
+
+        if (main_ahci.read_port_is & AHCI_PXIS_ERROR_MASK){
+            serial_print("[AHCI] DMA write error 0x%x\n", main_ahci.read_port_is);
+
+            main_ahci.port_resseting = 1;
+            ahci_port_reset_engine(port);
+            main_ahci.port_resseting = 0;
+
+            status = -1;
+            return status;
+        }
+
+        if (!main_ahci.read_port_is) continue;
+        if ((port->ci & (1 << 1)) == 0) break;
+
     }
 
     pmm_free_page(phys_cmd_table);
@@ -212,8 +245,6 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
 
     mutex_lock(&main_ahci.write_mutex);
 
-    port->is = 0xFFFFFFFF;
-
     uint64_t phys_cmd_list = ((uint64_t)port->clbu << 32) | port->clb;
     ahci_cmd_header_t *cmd_header_list = (ahci_cmd_header_t *)(phys_cmd_list  + DIRECT_OFFSET);
 
@@ -223,9 +254,9 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
     ahci_cmd_table_t *cmd_table = (ahci_cmd_table_t *)(phys_cmd_table + DIRECT_OFFSET);
     memset(cmd_table, 0, PAGE_SIZE_4KB);
 
+    memset(head, 0, sizeof(ahci_cmd_header_t));
     head->ctba = (uint32_t)(phys_cmd_table & 0xFFFFFFFF);
     head->ctbau = (uint32_t)(phys_cmd_table >> 32);
-
     head->cfl = 5;
     head->w = 1;
     head->prdtl = page_count;
@@ -259,23 +290,45 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
 
     fis->countl = (uint8_t)(seccount & 0xFF);
     fis->counth = (uint8_t)((seccount >> 8) & 0xFF);
-
-    sfence();
     
-    uint64_t saved_rflags = read_rflags();
-    write_rflags(saved_rflags & ~0x200);
-    main_ahci.write_blocked_thread = current_thread;
-    main_ahci.write_blocked_thread->state = BLOCKED;
-    mfence();
-    port->ci = (1 << 1);
-    mfence();
-    yield(1);
-
     int status = 0;
 
-    if (main_ahci.write_port_is & (1 << 30)){
-        serial_print("[AHCI] DMA write error %d\n", main_ahci.write_port_is);
-        status = -1;
+    while (1){
+        head->prdbc = 0;
+        sfence();
+
+        uint64_t saved_rflags = read_rflags();
+        write_rflags(saved_rflags & ~0x200);
+
+        while (main_ahci.port_resseting){
+            write_rflags(saved_rflags);
+            yield(0);
+            saved_rflags = read_rflags();
+            write_rflags(saved_rflags & ~0x200);
+        }
+
+        main_ahci.write_port_is = 0;
+        main_ahci.write_blocked_thread = current_thread;
+        main_ahci.write_blocked_thread->state = BLOCKED;
+        mfence();
+        port->ci = (1 << 1);
+        mfence();
+        yield(1);
+
+        if (main_ahci.write_port_is & AHCI_PXIS_ERROR_MASK){
+            serial_print("[AHCI] DMA write error 0x%x\n", main_ahci.write_port_is);
+
+            main_ahci.port_resseting = 1;
+            ahci_port_reset_engine(port);
+            main_ahci.port_resseting = 0;
+
+            status = -1;
+            return status;
+        }
+
+        if (!main_ahci.write_port_is) continue;
+        if ((port->ci & (1 << 1)) == 0) break;
+
     }
 
     pmm_free_page(phys_cmd_table);
@@ -289,30 +342,43 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
 void ahci_handler(struct InterruptRegisters *regs){
     uint32_t is = ahci_regs->is;
 
-    if (is  & (1 << 0)){
+    if (is & (1U << 0)) {
         volatile hba_port_t *port = &ahci_regs->ports[0];
         uint32_t port_is = port->is;
+        uint32_t port_ci = port->ci;
+        uint32_t failed_slot = (port->cmd >> 8) & 0x1F;
+        uint32_t has_error = port_is & AHCI_PXIS_ERROR_MASK;
 
         port->is = port_is;
+        ahci_regs->is = (1 << 0);
 
-        if (port_is & (1UL << 30) || ((port->ci & (1 << 0)) == 0)){
-            main_ahci.read_port_is = port_is;
-            if (main_ahci.read_blcoked_thread){
-                main_ahci.read_blcoked_thread->state = READY;
-                enqueue_thread(main_ahci.read_blcoked_thread);
+        if (main_ahci.read_blcoked_thread){
+            uint32_t done  = ((port_ci & (1 << 0)) == 0) && (port_is & AHCI_PXIS_DHRS);
+            uint32_t err   = has_error && (failed_slot == 0);
+            uint32_t abort = has_error && (failed_slot != 0);
+
+            if (done || err || abort){
+                main_ahci.read_port_is = abort ? 0 : port_is;
+                thread_t *t = main_ahci.read_blcoked_thread;
                 main_ahci.read_blcoked_thread = NULL;
+                t->state = READY;
+                enqueue_thread(t);
             }
         }
 
-        if (port_is & (1UL << 30) || ((port->ci & (1 << 1)) == 0)){
-            main_ahci.write_port_is = port_is;
-            if (main_ahci.write_blocked_thread){
-                main_ahci.write_blocked_thread->state = READY;
-                enqueue_thread(main_ahci.write_blocked_thread);
+        if (main_ahci.write_blocked_thread){
+            uint32_t done = ((port_ci & (1 << 1)) == 0) && (port_is & AHCI_PXIS_DHRS);
+            uint32_t err  = has_error && (failed_slot == 1);
+            uint32_t abort = has_error && (failed_slot != 1);
+
+            if (done || err || abort){
+                main_ahci.write_port_is = abort ? 0 : port_is;
+                thread_t *t = main_ahci.write_blocked_thread;
                 main_ahci.write_blocked_thread = NULL;
+                t->state = READY;
+                enqueue_thread(t);
             }
         }
     }
 
-    ahci_regs->is = is;
 }

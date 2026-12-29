@@ -19,6 +19,24 @@
 #define ATA_CMD_READ_DMA_EXT  0x25
 #define ATA_CMD_WRITE_DMA_EXT 0x35
 
+#define AHCI_PXCMD_ST  (1ULL << 0)
+#define AHCI_PXCMD_FRE (1ULL << 4)
+#define AHCI_PXCMD_FR  (1ULL << 14)
+#define AHCI_PXCMD_CR  (1ULL << 15)
+
+#define AHCI_PXTFD_ERR (1ULL << 0)
+#define AHCI_PXTFD_DRQ (1ULL << 3)
+#define AHCI_PXTFD_BSY (1ULL << 7)
+
+#define AHCI_PXIS_DHRS (1ULL << 0)
+#define AHCI_PXIS_DPS  (1ULL << 5)
+#define AHCI_PXIS_IFS  (1ULL << 27)
+#define AHCI_PXIS_HBDS (1ULL << 28)
+#define AHCI_PXIS_HBFS (1ULL << 29)
+#define AHCI_PXIS_TFES (1ULL << 30)
+
+#define AHCI_PXIS_ERROR_MASK (AHCI_PXIS_TFES | AHCI_PXIS_HBFS | AHCI_PXIS_HBDS | AHCI_PXIS_IFS)
+
 typedef struct {
     uint32_t clb;
     uint32_t clbu;
@@ -125,6 +143,7 @@ typedef struct {
     thread_t *write_blocked_thread;
     uint32_t read_port_is;
     uint32_t write_port_is;
+    uint8_t port_resseting;
 } ahci_controller_t;
 
 extern ahci_controller_t main_ahci;
