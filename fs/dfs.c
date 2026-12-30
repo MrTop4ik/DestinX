@@ -13,25 +13,23 @@ inode_t *dfs_mount_root(){
     if (sb->magic == DFS_MAGIC) serial_print("[DFS] DFS Magic check success\n");
     else serial_print("[DFS] Wrong Magic\n");
 
-    uint64_t pages[34];
+    uint64_t pages[32];
     memset(pages, 0, sizeof(pages));
 
-    uint64_t p = pmm_alloc_pages(34);
+    uint64_t p = pmm_alloc_pages(32);
     if (!p){ pmm_free_page(page); return NULL; }
 
-    for (int i = 0; i < 34; i++) pages[i] = p + i * PAGE_SIZE_4KB;
+    for (int i = 0; i < 32; i++) pages[i] = p + i * PAGE_SIZE_4KB;
 
-    status = ahci_read(&ahci_regs->ports[0], 16, (8 * 34), pages, 34);
+    status = ahci_read(&ahci_regs->ports[0], 32, (8 * 32), pages, 32);
     if (status != 0){ 
         pmm_free_page(page);
-        for (int i = 0; i < 34; i++) pmm_free_page(pages[i]);
+        for (int i = 0; i < 32; i++) pmm_free_page(pages[i]);
         return NULL;
     }
 
     dfs_ctx.sb = sb;
-    dfs_ctx.inode_bitmap = (uint8_t *)(pages[0] + DIRECT_OFFSET);
-    dfs_ctx.block_bitmap = (uint8_t *)(pages[1] + DIRECT_OFFSET);
-    dfs_ctx.inode_table  = (inode_t *)(pages[2] + DIRECT_OFFSET);
+    dfs_ctx.inode_table  = (inode_t *)(pages[0] + DIRECT_OFFSET);
 
     inode_t *root_inode = &dfs_ctx.inode_table[1];
 

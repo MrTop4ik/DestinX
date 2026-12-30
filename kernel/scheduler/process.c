@@ -28,7 +28,7 @@ process_t *create_user_process(const char *fp){
     for (int i = 256; i < 512; i++) pml4[i] = old_pml4[i];
 
     p->cr3 = pml4_phys;
-    if (pcid) p->cr3 = p->cr3 | CR3_NOFLUSH | p->pid;
+    if (pcid) p->cr3 |= CR3_NOFLUSH | p->pid;
     p->pid = next_process_id++;
 
     uint64_t old_pml4_phys = read_cr3();

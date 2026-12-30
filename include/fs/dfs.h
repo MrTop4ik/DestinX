@@ -52,8 +52,6 @@ typedef struct {
 
 typedef struct {
     superblock_t *sb;
-    uint8_t *inode_bitmap;
-    uint8_t *block_bitmap;
     inode_t *inode_table;
 } dfs_ctx_t;
 
