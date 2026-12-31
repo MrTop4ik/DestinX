@@ -163,7 +163,8 @@ int ahci_read(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint64
     head->w = 0;
     head->prdtl = page_count;
 
-    uint64_t bytes_left = seccount * 512;
+    uint64_t total_bytes = seccount * 512;
+    uint64_t bytes_left = total_bytes;
 
     for (int i = 0; i < page_count; i++){   
         uint32_t chunk_size = (bytes_left > 4096) ? 4096 : bytes_left;
@@ -213,12 +214,12 @@ int ahci_read(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint64
         main_ahci.read_blcoked_thread = current_thread;
         main_ahci.read_blcoked_thread->state = BLOCKED;
         mfence();
-        port->ci = (1 << 0);
+        port->ci |= (1 << 0);
         mfence();
         yield(1);
 
         if (main_ahci.read_port_is & AHCI_PXIS_ERROR_MASK){
-            serial_print("[AHCI] DMA write error 0x%x\n", main_ahci.read_port_is);
+            serial_print("[AHCI] DMA read error 0x%x\n", main_ahci.read_port_is);
 
             main_ahci.port_resseting = 1;
             ahci_port_reset_engine(port);
@@ -229,7 +230,11 @@ int ahci_read(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint64
         }
 
         if (!main_ahci.read_port_is) continue;
-        if ((port->ci & (1 << 1)) == 0) break;
+        if ((port->ci & (1 << 0)) == 0 && head->prdbc == total_bytes) break;
+
+        serial_print("[AHCI] DMA read incomplete: %u / %u\n", head->prdbc, total_bytes);
+        status = -2;
+        break;
 
     }
 
@@ -261,7 +266,8 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
     head->w = 1;
     head->prdtl = page_count;
 
-    uint64_t bytes_left = seccount * 512;
+    uint64_t total_bytes = seccount * 512;
+    uint64_t bytes_left = total_bytes;
 
     for (int i = 0; i < page_count; i++){
         uint32_t chunk_size = (bytes_left > 4096) ? 4096 : bytes_left;
@@ -327,7 +333,11 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
         }
 
         if (!main_ahci.write_port_is) continue;
-        if ((port->ci & (1 << 1)) == 0) break;
+        if ((port->ci & (1 << 1)) == 0 && head->prdbc == total_bytes) break;
+
+        serial_print("[AHCI] DMA write incomplete: %u / %u\n", head->prdbc, total_bytes);
+        status = -2;
+        break;
 
     }
 
