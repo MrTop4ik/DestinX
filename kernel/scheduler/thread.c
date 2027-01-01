@@ -11,6 +11,7 @@ thread_t *dead_list_head = NULL;
 
 spinlock_t create_thread_lock = {0};
 spinlock_t destroy_thread_lock = {0};
+spinlock_t sched_lock = {0};
 
 thread_t *create_thread(void (*entry_point)(void), size_t stack_size){
     thread_t *t = (thread_t *)kmalloc(sizeof(thread_t));
@@ -213,6 +214,7 @@ void thread_exit(void){
 }
 
 void enqueue_thread(thread_t *t){
+    uint64_t rflags = spin_lock_irqsave(&sched_lock);
     if (!ready_list_head){
         t->next = t;
         t->prev = t;
@@ -224,9 +226,11 @@ void enqueue_thread(thread_t *t){
         t->next = ready_list_head;
         ready_list_head->prev = t;
     }
+    spin_lock_irqrestore(&sched_lock, rflags);
 }
 
 void dequeue_thread(thread_t *t){
+    uint64_t rflags = spin_lock_irqsave(&sched_lock);
     if (t->next == t) ready_list_head = NULL;
     else {
         t->prev->next = t->next;
@@ -234,6 +238,7 @@ void dequeue_thread(thread_t *t){
         if (ready_list_head == t) ready_list_head = t->next;
     } 
     t->next = t->prev = NULL;
+    spin_lock_irqrestore(&sched_lock, rflags);
 }
 
 void cleanup_dead_threads(void){

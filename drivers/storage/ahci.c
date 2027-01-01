@@ -5,7 +5,7 @@ extern void *ahci_handler_stub();
 ahci_controller_t main_ahci;
 int ahci_found = 0;
 
-volatile hba_mem_t *ahci_regs = (hba_mem_t *)VIRT_ABAR;
+volatile hba_mem_t *ahci_regs = (volatile hba_mem_t *)VIRT_ABAR;
 
 void init_ahci(void){
     for (uint16_t bus = 0; bus < 256; bus++){
@@ -43,7 +43,9 @@ void init_ahci(void){
 
                     map_ahci();
 
-                    ahci_regs->ghc |= (1 << 1);
+                    while (ahci_regs->ghc & (1 << 1)) __asm__ volatile ("pause");
+                    ahci_regs->ghc |= (1 << 31) | (1 << 1);
+
 
                     setIDTGate(0x31, (uint64_t)ahci_handler_stub, 0x8E, 0);
 
@@ -151,6 +153,7 @@ int ahci_read(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint64
     ahci_cmd_header_t *cmd_header_list = (ahci_cmd_header_t *)(phys_cmd_list  + DIRECT_OFFSET);
 
     ahci_cmd_header_t *head = &cmd_header_list[0];
+    memset(head, 0, sizeof(ahci_cmd_header_t));
 
     uint64_t phys_cmd_table = pmm_alloc_page();
     ahci_cmd_table_t *cmd_table = (ahci_cmd_table_t *)(phys_cmd_table + DIRECT_OFFSET);
@@ -158,7 +161,6 @@ int ahci_read(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint64
 
     head->ctba = (uint32_t)(phys_cmd_table & 0xFFFFFFFF);
     head->ctbau = (uint32_t)(phys_cmd_table >> 32);
-
     head->cfl = 5;
     head->w = 0;
     head->prdtl = page_count;
@@ -226,7 +228,7 @@ int ahci_read(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint64
             main_ahci.port_resseting = 0;
 
             status = -1;
-            return status;
+            break;
         }
 
         if (!main_ahci.read_port_is) continue;
@@ -254,12 +256,12 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
     ahci_cmd_header_t *cmd_header_list = (ahci_cmd_header_t *)(phys_cmd_list  + DIRECT_OFFSET);
 
     ahci_cmd_header_t *head = &cmd_header_list[1];
+    memset(head, 0, sizeof(ahci_cmd_header_t));
 
     uint64_t phys_cmd_table = pmm_alloc_page();
     ahci_cmd_table_t *cmd_table = (ahci_cmd_table_t *)(phys_cmd_table + DIRECT_OFFSET);
     memset(cmd_table, 0, PAGE_SIZE_4KB);
 
-    memset(head, 0, sizeof(ahci_cmd_header_t));
     head->ctba = (uint32_t)(phys_cmd_table & 0xFFFFFFFF);
     head->ctbau = (uint32_t)(phys_cmd_table >> 32);
     head->cfl = 5;
@@ -317,7 +319,7 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
         main_ahci.write_blocked_thread = current_thread;
         main_ahci.write_blocked_thread->state = BLOCKED;
         mfence();
-        port->ci = (1 << 1);
+        port->ci |= (1 << 1);
         mfence();
         yield(1);
 
@@ -329,7 +331,7 @@ int ahci_write(volatile hba_port_t *port, uint64_t lba, uint32_t seccount, uint6
             main_ahci.port_resseting = 0;
 
             status = -1;
-            return status;
+            break;;
         }
 
         if (!main_ahci.write_port_is) continue;

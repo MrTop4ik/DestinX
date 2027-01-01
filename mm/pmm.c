@@ -62,31 +62,31 @@ void init_PMM(unsigned int bootInfoAddr){
 }
 
 uint64_t pmm_alloc_page(void){
-    uint64_t rfalgs = spin_lock_irqsave(&pmm_lock);
-    for (uint64_t i = 0; i < total_pages; i++){
+    uint64_t rflags = spin_lock_irqsave(&pmm_lock);
+    for (uint64_t i = 1; i < total_pages; i++){
         if (!BITMAP_TEST(i)){
             BITMAP_SET(i);
-            spin_lock_irqrestore(&pmm_lock, rfalgs);
+            spin_lock_irqrestore(&pmm_lock, rflags);
             return i * PAGE_SIZE_4KB;
         }
     }
     
-    spin_lock_irqrestore(&pmm_lock, rfalgs);
+    spin_lock_irqrestore(&pmm_lock, rflags);
     return 0;
 }
 
-uint64_t pmm_alloc_pages(int pages_count){
-    if (!pages_count) return 0;
-    if (pages_count > total_pages) return 0;
+uint64_t pmm_alloc_pages(size_t pages_count){
+    if (pages_count == 0 || pages_count >= total_pages) return 0;
 
-    for (int i = 0; i <= total_pages; i++){
+    uint64_t rflags = spin_lock_irqsave(&pmm_lock);
+
+    for (uint64_t i = 1; i <= total_pages - pages_count; i++){
         if (BITMAP_TEST(i)) continue;
 
         int found = 1;
         for (uint64_t j = 1; j < pages_count; j++){
             if (BITMAP_TEST(i + j)){
                 found = 0;
-
                 i += j;
                 break;
             }
@@ -94,18 +94,22 @@ uint64_t pmm_alloc_pages(int pages_count){
 
         if (found){
             for (uint64_t j = 0; j < pages_count; j++) BITMAP_SET(i + j);
+            spin_lock_irqrestore(&pmm_lock, rflags);
             return i * PAGE_SIZE_4KB;
         }
     }
 
+    spin_lock_irqrestore(&pmm_lock, rflags);
     return 0;
 }
 
 void pmm_free_page(uint64_t paddr){
     if (!paddr) return;
-    size_t bit = paddr / PAGE_SIZE_4KB;
 
-    if (bit >= total_pages) return;
-    else if (!BITMAP_TEST(bit)) return;
-    else BITMAP_CLR(bit);
+    uint64_t rflags = spin_lock_irqsave(&pmm_lock);
+
+    size_t bit = paddr / PAGE_SIZE_4KB;
+    if (bit < total_pages && BITMAP_TEST(bit)) BITMAP_CLR(bit);
+    
+    spin_lock_irqrestore(&pmm_lock, rflags);
 }

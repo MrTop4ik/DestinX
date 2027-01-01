@@ -93,7 +93,7 @@ void slab_list_remove(slab_t **head, slab_t *slab){
     if (slab->next) slab->next->prev = slab->prev;
     if (slab->prev) slab->prev->next = slab->next;
     else *head = slab->next;
-    slab->prev = slab->prev = NULL;
+    slab->next = slab->prev = NULL;
 }
 
 void slab_list_add(slab_t **head, slab_t *slab){

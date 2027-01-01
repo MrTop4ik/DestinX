@@ -74,7 +74,7 @@ __attribute__((naked)) void naked_yield(uint8_t _sti){
         "call yield_handler\n\t"
         "ret"
         :
-        : "r" (_sti)
+        : "D" (_sti)
     );
 }
 

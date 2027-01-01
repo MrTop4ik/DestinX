@@ -87,7 +87,6 @@ gdb build-debug/kernel.sym -ex "target remote :1234"
 ---
 
 ## Bug Tracker
-* **TCG Accel**: Running via `tsg` accel sometimes can cause `Page Fault` (#PF).
 * **Arch Linux UEFI Crash**: Booting on `Arch Linux` via `UEFI` triggers an immediate `Page Fault` (#PF).
 * **SYSRETQ**: Currently, `sysretq` does not work correctly, so `iretq` is used instead.
 

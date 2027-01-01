@@ -28,12 +28,14 @@ process_t *create_user_process(const char *fp){
     for (int i = 256; i < 512; i++) pml4[i] = old_pml4[i];
 
     p->cr3 = pml4_phys;
-    if (pcid) p->cr3 |= CR3_NOFLUSH | p->pid;
     p->pid = next_process_id++;
+    if (pcid) p->cr3 |= CR3_NOFLUSH | p->pid;
 
     uint64_t old_pml4_phys = read_cr3();
     
     inode_t *inode = dfs_get_inode(fp);
+    if (!inode) { kfree(p); pmm_free_page(pml4_phys); return NULL; }
+
     uint64_t pages_needed = (inode->size + PAGE_SIZE_4KB - 1) / PAGE_SIZE_4KB;
 
     uint64_t phys_buf = pmm_alloc_pages(pages_needed);

@@ -30,185 +30,170 @@ inode_t *dfs_mount_root(){
 
     dfs_ctx.sb = sb;
     dfs_ctx.inode_table  = (inode_t *)(pages[0] + DIRECT_OFFSET);
+    
+    if (dfs_ctx.inode_table[1].type == 0){
+        serial_print("[DFS] BUG: inode_table[1] is still zero right after mount!\n");
+        for(;;);
+    }
+
 
     inode_t *root_inode = &dfs_ctx.inode_table[1];
 
-    if (root_inode) serial_print("[DFS] DFS Successfully mounted\n");
+    if (root_inode->type == DFS_TYPE_DIR) serial_print("[DFS] DFS Successfully mounted\n");
     else serial_print("[DFS] Failed to munt DFS\n");
     return root_inode;
 }
 
 uint64_t dfs_read(const char *fp, uint8_t *buffer, uint64_t offset, uint64_t size){
-	if (!buffer || !size || (offset < 0)) return 0;
+    if (!fp || !buffer || !size) return 0;
 
-	inode_t *cur_inode = dfs_get_inode(fp);
-	if (offset > cur_inode->size) return 0;
+    inode_t *cur_inode = dfs_get_inode(fp);
+    if (!cur_inode || offset >= cur_inode->size) return 0;
 
-	uint64_t page_count = ((offset + size - (offset & PAGE_MASK_4KB)) + PAGE_SIZE_4KB - 1) / PAGE_SIZE_4KB; 
-	
-	uint64_t pages[page_count];
-	int miss = 0;
+    if (cur_inode->size - offset < size) size = cur_inode->size - offset;
 
-	for (int i = 0; i < page_count; i++){
-		page_cache_t *cache = get_page_cache(cur_inode->inode_num, (offset & PAGE_MASK_4KB) / PAGE_SIZE_4KB + i);
-		if (cache) pages[i] = cache->addr;
-		else { pages[i] = 0; miss = 1; }
-	}
+    uint64_t start_page = offset / PAGE_SIZE_4KB;
+    uint64_t end_page = (offset + size - 1) / PAGE_SIZE_4KB;
+    uint64_t page_count = end_page - start_page + 1;
 
-	if (!miss){
-		switch (page_count){
-			case 1:
-				memcpy(buffer, (void*)(pages[0] + DIRECT_OFFSET), size);
-				break;
-			
-			case 2:
-				memcpy(buffer, (void*)(pages[0] + DIRECT_OFFSET), PAGE_SIZE_4KB - offset);
-				memcpy(buffer + PAGE_SIZE_4KB - offset, (void*)(pages[1] + DIRECT_OFFSET), (size + offset) % PAGE_SIZE_4KB);
-				break;
+    uint64_t bytes_copied = 0;
 
-			default:
-				memcpy(buffer, (void*)(pages[0] + DIRECT_OFFSET), PAGE_SIZE_4KB - offset);
-				for (int i = 1; i < page_count - 1; i++) memcpy(buffer + PAGE_SIZE_4KB - offset + (i - 1) * PAGE_SIZE_4KB, (void*)(pages[i] + DIRECT_OFFSET), PAGE_SIZE_4KB);
-				memcpy(buffer - offset + (page_count - 1) * PAGE_SIZE_4KB, (void*)(pages[page_count - 1] + DIRECT_OFFSET), (size + offset) % PAGE_SIZE_4KB);
-				break;
-		}
+    for (uint64_t i = 0; i < page_count; i++){
+        uint64_t page_idx = start_page + i;
+        uint64_t page_paddr = 0;
 
-		serial_print("[DFS READ] Successfully read from file\n");
-		return size;
-	}
+        page_cache_t *cache = get_page_cache(cur_inode->inode_num, page_idx);
+        if (cache){
+            page_paddr = cache->addr;
+        } else {
+            page_paddr = pmm_alloc_page();
+            if (!page_paddr) return bytes_copied;
 
-	serial_print("[DFS READ] Cache Miss\n");
+            int status = ahci_read(&ahci_regs->ports[0], (page_idx + cur_inode->extent.start_block) * 8, 8, &page_paddr, 1);
+            if (status != 0){
+                pmm_free_page(page_paddr);
+                return bytes_copied;
+            }
 
-	if (cur_inode->size < (offset + size)) size = cur_inode->size - offset;
-	
-	for (int i = 0; i < page_count; i++){
-		if (!pages[i]){
-			uint64_t paddr = pmm_alloc_page();
-			int status = ahci_read(&ahci_regs->ports[0], ((offset & PAGE_MASK_4KB) / PAGE_SIZE_4KB + i) * 8 + cur_inode->extent.start_block * 8, 8, &paddr, 1);
-			if (status != 0){
-				pmm_free_page(paddr);
-				return 0;
-			}
-			add_page_to_cache(cur_inode->inode_num, (offset & PAGE_MASK_4KB) / PAGE_SIZE_4KB + i, paddr, 0);
-		}
-	}
+            add_page_to_cache(cur_inode->inode_num, page_idx, page_paddr, 0);
+        }
 
-	uint64_t bytes_read = dfs_read(fp, buffer, offset, size);
-	if (!bytes_read) return 0;
+        uint64_t page_offset = (i == 0) ? (offset % PAGE_SIZE_4KB) : 0;
+        uint64_t chunk_size = PAGE_SIZE_4KB - page_offset;
+        if (chunk_size > (size - bytes_copied)) chunk_size = size - bytes_copied;
 
-	return bytes_read;
+        memcpy(buffer + bytes_copied, (void*)(page_paddr + DIRECT_OFFSET + page_offset), chunk_size);
+        bytes_copied += chunk_size;
+    }
+
+    serial_print("[DFS READ] Successfully read from file\n");
+    return bytes_copied;
 }
 
 uint64_t dfs_write(const char *fp, uint8_t *buffer, uint64_t offset, uint64_t size){
-	if (!buffer || !size || (offset < 0)) return 0;
+    if (!fp || !buffer || !size) return 0;
 
-	inode_t *cur_inode = dfs_get_inode(fp);
-	if (offset > cur_inode->size) return 0;
+    inode_t *cur_inode = dfs_get_inode(fp);
+    if (!cur_inode || offset >= cur_inode->size) return 0;
 
-	uint64_t page_count = ((offset + size - (offset & PAGE_MASK_4KB)) + PAGE_SIZE_4KB - 1) / PAGE_SIZE_4KB; 
-	
-	uint64_t pages[page_count];
-	int miss = 0;
+    if (cur_inode->size - offset < size) size = cur_inode->size - offset;
 
-	for (int i = 0; i < page_count; i++){
-		page_cache_t *cache = get_page_cache(cur_inode->inode_num, (offset & PAGE_MASK_4KB) / PAGE_SIZE_4KB + i);
-		if (cache) { pages[i] = cache->addr; cache->flags |= DIRTY_FLAG; }
-		else { pages[i] = 0; miss = 1; }
-	}
+    uint64_t start_page = offset / PAGE_SIZE_4KB;
+    uint64_t end_page = (offset + size - 1) / PAGE_SIZE_4KB;
+    uint64_t page_count = end_page - start_page + 1;
 
-	if (!miss){
-		switch (page_count){
-			case 1:
-				memcpy((void*)(pages[0] + DIRECT_OFFSET + offset), buffer, size);
-				
-				break;
-			case 2:
-				memcpy((void*)(pages[0] + DIRECT_OFFSET + offset), buffer, PAGE_SIZE_4KB - offset);
-				memcpy((void*)(pages[1] + DIRECT_OFFSET), buffer + PAGE_SIZE_4KB - offset, (size + offset) % PAGE_SIZE_4KB);
-				break;
+    uint64_t bytes_written = 0;
 
-			default:
-				memcpy((void*)(pages[0] + DIRECT_OFFSET + offset), buffer, PAGE_SIZE_4KB - offset);
-				for (int i = 1; i < page_count - 1; i++) memcpy((void*)(pages[i] + DIRECT_OFFSET), buffer + PAGE_SIZE_4KB - offset + (i - 1) * PAGE_SIZE_4KB, PAGE_SIZE_4KB);
-				memcpy((void*)(pages[page_count - 1] + DIRECT_OFFSET), buffer - offset + (page_count - 1) * PAGE_SIZE_4KB, (size + offset) % PAGE_SIZE_4KB);
-				break;
-		}
+    for (uint64_t i = 0; i < page_count; i++){
+        uint64_t page_idx = start_page + i;
+        uint64_t page_paddr = 0;
 
-		serial_print("[DFS READ] Successfully write from file\n");
-		return size;
-	}
+        page_cache_t *cache = get_page_cache(cur_inode->inode_num, page_idx);
+        if (cache){
+            page_paddr = cache->addr;
+            cache->flags |= DIRTY_FLAG;
+        } else {
+            page_paddr = pmm_alloc_page();
+            if (!page_paddr) return bytes_written;
 
-	serial_print("[DFS WRITE] Cache Miss\n");
+            int status = ahci_read(&ahci_regs->ports[0], (page_idx + cur_inode->extent.start_block) * 8, 8, &page_paddr, 1);
+            if (status != 0){
+                pmm_free_page(page_paddr);
+                return bytes_written;
+            }
 
-	if (cur_inode->size < (offset + size)) size = cur_inode->size - offset;
-	
-	for (int i = 0; i < page_count; i++){
-		if (!pages[i]){
-			uint64_t paddr = pmm_alloc_page();
-			int status = ahci_read(&ahci_regs->ports[0], ((offset & PAGE_MASK_4KB) / PAGE_SIZE_4KB + i) * 8 + cur_inode->extent.start_block * 8, 8, &paddr, 1);
-			if (status != 0){
-				pmm_free_page(paddr);
-				return 0;
-			}
-			add_page_to_cache(cur_inode->inode_num, (offset & PAGE_MASK_4KB) / PAGE_SIZE_4KB + i, paddr, 0);
-		}
-	}
+            add_page_to_cache(cur_inode->inode_num, page_idx, page_paddr, DIRTY_FLAG);
+        }
 
-	uint64_t bytes_written = dfs_write(fp, buffer, offset, size);
-	if (!bytes_written) return 0;
+        uint64_t page_offset = (i == 0) ? (offset % PAGE_SIZE_4KB) : 0;
+        uint64_t chunk_size = PAGE_SIZE_4KB - page_offset;
+        if (chunk_size > (size - bytes_written)) chunk_size = size - bytes_written;
 
-	return bytes_written;
+        memcpy((void*)(page_paddr + DIRECT_OFFSET + page_offset), buffer + bytes_written, chunk_size);
+        bytes_written += chunk_size;
+    }
+
+    serial_print("[DFS WRITE] Successfully wrote to file\n");
+    return bytes_written;
 }
 
 inode_t *dfs_get_inode(const char *path){
-	inode_t *cur_inode = &dfs_ctx.inode_table[1];
+    if (!path) return NULL;
 
-	uint64_t phys_buf = pmm_alloc_page();
-	uint64_t virt_buf = phys_buf + DIRECT_OFFSET;
-	memset((void*)virt_buf, 0, PAGE_SIZE_4KB);
+    inode_t *cur_inode = &dfs_ctx.inode_table[1];
 
-	int len = 0;
+    uint64_t phys_buf = pmm_alloc_page();
+    if (!phys_buf) return NULL;
 
-	while (*path != '\0'){
-		if (*path != '/'){
-			path++;
-			continue;
-		}
+    uint64_t virt_buf = phys_buf + DIRECT_OFFSET;
+    memset((void*)virt_buf, 0, PAGE_SIZE_4KB);
 
-		path++;
+    while (*path != '\0'){
+        if (*path == '/'){
+            path++;
+            continue;
+        }
 
-		while (path[len] != '/' && path[len] != '\0') len++;
+        int len = 0;
+        while (path[len] != '/' && path[len] != '\0') {
+            len++;
+        }
 
-		if ((cur_inode->type == DFS_TYPE_DIR) && *path != '\0'){
-			uint32_t total_entries = cur_inode->size / sizeof(dir_entry_t);
+        if (cur_inode->type == DFS_TYPE_DIR && len > 0){
+            uint32_t total_entries = cur_inode->size / sizeof(dir_entry_t);
 
-			int status = ahci_read(&ahci_regs->ports[0], cur_inode->extent.start_block * 8, 8, &phys_buf, 1);
-			if (status != 0){
-				pmm_free_page(phys_buf);
-				return NULL;
-			}
+            int status = ahci_read(&ahci_regs->ports[0], cur_inode->extent.start_block * 8, 8, &phys_buf, 1);
+            if (status != 0){
+                pmm_free_page(phys_buf);
+                return NULL;
+            }
 
-			dir_entry_t *entry_list = (dir_entry_t *)virt_buf;
-			int found = 0;
-			for (int i = 0; i < total_entries; i++){
-				dir_entry_t *entry = &entry_list[i];
-				if (memcmp(entry->name, path, len) == 0){
-					cur_inode = &dfs_ctx.inode_table[entry->inode_num];
-					found = 1;
-				}
-			}
-			
-			if (found) continue;
-			pmm_free_page(phys_buf);
-			return NULL;
-		} else {
-			pmm_free_page(phys_buf);
-			return NULL;
-		}
-	}
+            dir_entry_t *entry_list = (dir_entry_t *)virt_buf;
+            int found = 0;
+            for (uint32_t i = 0; i < total_entries; i++){
+                dir_entry_t *entry = &entry_list[i];
+                if (memcmp(entry->name, path, len) == 0 && entry->name[len] == '\0'){
+                    cur_inode = &dfs_ctx.inode_table[entry->inode_num];
+                    found = 1;
+                    break;
+                }
+            }
 
-	pmm_free_page(phys_buf);
-	return cur_inode;
+            if (found){
+                path += len;
+                continue;
+            }
+
+            pmm_free_page(phys_buf);
+            return NULL;
+        } else {
+            pmm_free_page(phys_buf);
+            return NULL;
+        }
+    }
+
+    pmm_free_page(phys_buf);
+    return cur_inode;
 }
 
 int dfs_file_read(struct FILE *file, const char *buf, size_t count){
